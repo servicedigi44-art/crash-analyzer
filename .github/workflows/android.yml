@@ -40,6 +40,27 @@ jobs:
           p.write_text(s)
           print("Correction ML Kit appliquée.")
           PY
+
+      - name: Add startup error diagnostics
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android-app/app/src/main/java/ci/servicedigi44/crashanalyzer/MainActivity.kt")
+          s = p.read_text()
+          old = '            startForegroundService(Intent(this, ScreenCaptureService::class.java).putExtra("resultCode", resultCode).putExtra("resultData", data))\n            status.text = "Autorisation accordée. Sélectionne 1xBet dans Android."'
+          new = '''            try {
+                  startForegroundService(Intent(this, ScreenCaptureService::class.java).putExtra("resultCode", resultCode).putExtra("resultData", data))
+                  status.text = "Démarrage du service…"
+              } catch (e: Exception) {
+                  status.text = "ERREUR : ${e.javaClass.simpleName} — ${e.message}"
+                  Toast.makeText(this, status.text, Toast.LENGTH_LONG).show()
+              }'''
+          if old not in s:
+              raise SystemExit("Bloc MainActivity introuvable")
+          p.write_text(s.replace(old, new, 1))
+          print("Diagnostic ajouté.")
+          PY
+          
       - name: Align Java and Kotlin JVM targets
         run: |
           python3 - <<'PY'
