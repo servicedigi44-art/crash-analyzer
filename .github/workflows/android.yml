@@ -60,6 +60,34 @@ jobs:
           p.write_text(s.replace(old, new, 1))
           print("Diagnostic ajouté.")
           PY
+
+      - name: Protect foreground service startup
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android-app/app/src/main/java/ci/servicedigi44/crashanalyzer/ScreenCaptureService.kt")
+          s = p.read_text()
+          old = '''        createChannel()
+          val note = NotificationCompat.Builder(this, CHANNEL).setContentTitle("CRASH ANALYZER actif")
+              .setContentText("Capture autorisée en cours").setSmallIcon(android.R.drawable.ic_menu_view).setOngoing(true).build()
+          if (Build.VERSION.SDK_INT >= 29) startForeground(44, note, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+          else startForeground(44, note)'''
+          new = '''        try {
+              createChannel()
+              val note = NotificationCompat.Builder(this, CHANNEL).setContentTitle("CRASH ANALYZER actif")
+                  .setContentText("Capture autorisée en cours").setSmallIcon(android.R.drawable.ic_menu_view).setOngoing(true).build()
+              if (Build.VERSION.SDK_INT >= 29) startForeground(44, note, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+              else startForeground(44, note)
+          } catch (e: Exception) {
+              sendStatus("ERREUR DÉMARRAGE : ${e.javaClass.simpleName} — ${e.message}")
+              stopSelf()
+              return START_NOT_STICKY
+          }'''
+          if old not in s:
+              raise SystemExit("Bloc de démarrage introuvable")
+          p.write_text(s.replace(old, new, 1))
+          print("Protection du démarrage ajoutée.")
+          PY
           
       - name: Align Java and Kotlin JVM targets
         run: |
