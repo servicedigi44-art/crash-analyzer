@@ -25,6 +25,28 @@ jobs:
       - name: Extract Android project
         run: unzip -o crash-analyzer-android-v2.zip
 
+      - name: Align Java and Kotlin JVM targets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android-app/app/build.gradle.kts")
+          if not p.exists():
+              raise SystemExit(f"Fichier introuvable: {p}")
+          s = p.read_text()
+          marker = "android {"
+          if marker not in s:
+              raise SystemExit("Bloc android { introuvable")
+          if "sourceCompatibility = JavaVersion.VERSION_17" not in s:
+              patch = """android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          """
+              s = s.replace(marker, patch, 1)
+              p.write_text(s)
+          print("Configuration Java 17 appliquée.")
+          PY
       - name: Build APK
         run: gradle -p android-app assembleDebug
 
