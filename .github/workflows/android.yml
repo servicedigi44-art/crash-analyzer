@@ -25,6 +25,21 @@ jobs:
       - name: Extract Android project
         run: unzip -o crash-analyzer-android-v2.zip
 
+      - name: Correct image format for ML Kit
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android-app/app/src/main/java/ci/servicedigi44/crashanalyzer/ScreenCaptureService.kt")
+          if not p.exists():
+              raise SystemExit("Fichier ScreenCaptureService.kt introuvable")
+          s = p.read_text()
+          s = s.replace("import android.graphics.PixelFormat", "import android.graphics.ImageFormat")
+          s = s.replace("PixelFormat.RGBA_8888", "ImageFormat.YUV_420_888")
+          if "ImageFormat.YUV_420_888" not in s:
+              raise SystemExit("Correction non appliquée")
+          p.write_text(s)
+          print("Correction ML Kit appliquée.")
+          PY
       - name: Align Java and Kotlin JVM targets
         run: |
           python3 - <<'PY'
