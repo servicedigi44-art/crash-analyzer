@@ -117,6 +117,22 @@ jobs:
               p.write_text(s)
           print("Configuration Java 17 appliquée.")
           PY
+
+      - name: Save startup errors
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android-app/app/src/main/java/ci/servicedigi44/crashanalyzer/ScreenCaptureService.kt")
+          s = p.read_text()
+          old = 'sendStatus("ERREUR DÉMARRAGE : ${e.javaClass.simpleName} — ${e.message}")'
+          new = '''getSharedPreferences("crash_data", MODE_PRIVATE).edit().putString("last_error", "ERREUR DÉMARRAGE : ${e.javaClass.simpleName} — ${e.message}").apply()
+                  sendStatus("ERREUR DÉMARRAGE : ${e.javaClass.simpleName} — ${e.message}")'''
+          if old not in s:
+              raise SystemExit("Bloc d'erreur introuvable")
+          p.write_text(s.replace(old, new, 1))
+          print("Diagnostic enregistré.")
+          PY
+
       - name: Build APK
         run: gradle -p android-app assembleDebug
 
