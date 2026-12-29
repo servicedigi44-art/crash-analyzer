@@ -46,6 +46,14 @@ button{border:0;border-radius:9px;padding:13px;font-weight:bold;cursor:pointer}
 <button class="add" id="addBtn" onclick="addResult()">ENREGISTRER LE RÉSULTAT</button>
 </div>
 
+  <div class="card">
+<h3>Importer plusieurs résultats</h3>
+<p class="small">Colle les multiplicateurs séparés par des espaces, virgules ou retours à la ligne.</p>
+<textarea id="bulkValues" rows="6" placeholder="1.25&#10;2.40&#10;1.08&#10;5.60" style="width:100%;padding:12px;border-radius:9px;background:#080f1e;color:white;border:1px solid #34445f;font-size:17px;"></textarea>
+<button class="add" id="bulkBtn" onclick="importResults()">IMPORTER LES RÉSULTATS</button>
+<div id="bulkStatus" class="small"></div>
+  </div>
+  
 <div class="card">
 <h3>Statistiques générales</h3>
 <div class="stats">
@@ -142,6 +150,45 @@ async function addResult(){
   await loadResults();
 }
 
+  async function importResults(){
+  const area=document.getElementById("bulkValues");
+  const button=document.getElementById("bulkBtn");
+  const status=document.getElementById("bulkStatus");
+
+  const values=area.value
+    .trim()
+    .split(/[\s,;]+/)
+    .map(x=>Number(x.replace(",", ".")))
+    .filter(x=>Number.isFinite(x)&&x>=1);
+
+  if(!values.length){
+    alert("Aucun multiplicateur valide.");
+    return;
+  }
+
+  button.disabled=true;
+  button.textContent="IMPORTATION...";
+
+  const rows=values.map(value=>({
+    multiplier:value,
+    client_id:crypto.randomUUID()
+  }));
+
+  const {error}=await db.from("crash_results").insert(rows);
+
+  button.disabled=false;
+  button.textContent="IMPORTER LES RÉSULTATS";
+
+  if(error){
+    status.textContent="Erreur : "+error.message;
+    return;
+  }
+
+  area.value="";
+  status.textContent=values.length+" résultats importés et partagés.";
+  await loadResults();
+  }
+  
 function render(){
   const values=results.map(x=>Number(x.multiplier)).filter(Number.isFinite);
   const count=values.length;
