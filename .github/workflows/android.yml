@@ -133,6 +133,22 @@ jobs:
           print("Diagnostic enregistré.")
           PY
 
+      - name: Display saved startup errors
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android-app/app/src/main/java/ci/servicedigi44/crashanalyzer/MainActivity.kt")
+          s = p.read_text()
+          marker = "        root.addView(status)"
+          patch = '''        root.addView(status)
+                  val savedError = getSharedPreferences("crash_data", MODE_PRIVATE).getString("last_error", null)
+                  if (!savedError.isNullOrBlank()) status.text = savedError'''
+          if marker not in s:
+              raise SystemExit("Emplacement introuvable")
+          p.write_text(s.replace(marker, patch, 1))
+          print("Affichage du diagnostic ajouté.")
+          PY
+
       - name: Build APK
         run: gradle -p android-app assembleDebug
 
