@@ -220,43 +220,90 @@ function render(){
       </div>`).join("")
     :"Aucun résultat enregistré.";
 
-    const recent=values.slice(0,20);
-  const previous=values.slice(20,40);
+      const recent=values.slice(0,50);
   const estimate=document.getElementById("estimate");
 
   if(recent.length<10){
-    estimate.textContent="Il faut au moins 10 résultats pour afficher une tendance descriptive.";
+    estimate.textContent="Il faut au moins 10 résultats pour effectuer cette analyse.";
   }else{
-    const avgRecent=recent.reduce((a,b)=>a+b,0)/recent.length;
+    const sorted=[...recent].sort((a,b)=>a-b);
+
+    const quantile=(arr,q)=>{
+      const pos=(arr.length-1)*q;
+      const base=Math.floor(pos);
+      const rest=pos-base;
+      return arr[base+1]!==undefined
+        ? arr[base]+rest*(arr[base+1]-arr[base])
+        : arr[base];
+    };
+
+    const average=recent.reduce((a,b)=>a+b,0)/recent.length;
+    const median=quantile(sorted,0.5);
+    const q25=quantile(sorted,0.25);
+    const q75=quantile(sorted,0.75);
+
     const under2=recent.filter(v=>v<2).length;
     const over2=recent.length-under2;
     const over5=recent.filter(v=>v>=5).length;
 
-    let comparison="Pas encore assez de données pour comparer deux séries de 10 tours.";
+    let comparison="Il faut 50 résultats pour comparer deux séries de 25 tours.";
 
-    if(previous.length>=10){
-      const avgPrevious=previous.slice(0,10).reduce((a,b)=>a+b,0)/10;
-      const difference=avgRecent-avgPrevious;
+    if(values.length>=50){
+      const newest=values.slice(0,25);
+      const older=values.slice(25,50);
+
+      const avgNew=newest.reduce((a,b)=>a+b,0)/25;
+      const avgOld=older.reduce((a,b)=>a+b,0)/25;
+      const difference=avgNew-avgOld;
 
       comparison=difference>0.05
-        ? "La moyenne des 10 derniers est supérieure à celle des 10 précédents."
+        ? "La moyenne des 25 derniers tours est supérieure à celle des 25 précédents."
         : difference< -0.05
-          ? "La moyenne des 10 derniers est inférieure à celle des 10 précédents."
-          : "Les moyennes des deux séries de 10 sont proches.";
-
-      comparison += ` Moyenne précédente : ${avgPrevious.toFixed(2)}x.`;
+          ? "La moyenne des 25 derniers tours est inférieure à celle des 25 précédents."
+          : "Les moyennes des deux séries de 25 tours sont proches.";
     }
 
-    estimate.innerHTML=
-      `<strong>Les ${recent.length} derniers résultats</strong>
-      <div class="result"><span>Moyenne</span><span class="mult">${avgRecent.toFixed(2)}x</span></div>
-      <div class="result"><span>En dessous de 2x</span><span>${under2}/${recent.length} (${(under2/recent.length*100).toFixed(0)}%)</span></div>
-      <div class="result"><span>À partir de 2x</span><span>${over2}/${recent.length} (${(over2/recent.length*100).toFixed(0)}%)</span></div>
-      <div class="result"><span>À partir de 5x</span><span>${over5}/${recent.length} (${(over5/recent.length*100).toFixed(0)}%)</span></div>
+    estimate.innerHTML=`
+      <strong>Analyse des ${recent.length} derniers résultats</strong>
+
+      <div class="result">
+        <span>Moyenne observée</span>
+        <span class="mult">${average.toFixed(2)}x</span>
+      </div>
+
+      <div class="result">
+        <span>Médiane</span>
+        <span>${median.toFixed(2)}x</span>
+      </div>
+
+      <div class="result">
+        <span>Fourchette centrale observée</span>
+        <span>${q25.toFixed(2)}x – ${q75.toFixed(2)}x</span>
+      </div>
+
+      <div class="result">
+        <span>En dessous de 2x</span>
+        <span>${under2}/${recent.length} (${(under2/recent.length*100).toFixed(0)}%)</span>
+      </div>
+
+      <div class="result">
+        <span>À partir de 2x</span>
+        <span>${over2}/${recent.length} (${(over2/recent.length*100).toFixed(0)}%)</span>
+      </div>
+
+      <div class="result">
+        <span>À partir de 5x</span>
+        <span>${over5}/${recent.length} (${(over5/recent.length*100).toFixed(0)}%)</span>
+      </div>
+
       <p>${comparison}</p>
-      <span class="small">Comparaison descriptive uniquement. Cela ne prédit pas le prochain tour.</span>`;
+
+      <span class="small">
+        Analyse statistique des résultats passés. La fourchette observée n'est pas une prédiction du prochain tour : chaque nouveau tour reste incertain.
+      </span>
+    `;
   }
-  
+}
 
 function escapeHTML(value){
   return String(value).replace(/[&<>"']/g,c=>({
