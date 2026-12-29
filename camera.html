@@ -3,91 +3,180 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CRASH ANALYZER — Caméra</title>
+<title>CRASH ANALYZER</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:18px;background:#0b1020;color:#f5f7fb;font:15px system-ui}
+body{margin:0;padding:16px;background:#0b1020;color:#fff;font:15px system-ui}
 main{max-width:720px;margin:auto}
 h1 span{color:#ff7138}
-.card{background:#151d31;border:1px solid #29344c;border-radius:14px;padding:16px;margin:14px 0}
-button{width:100%;padding:13px;border:0;border-radius:9px;background:#ff7138;color:#1b120e;font-weight:700;margin:6px 0}
+.card{background:#151d31;border:1px solid #29344c;border-radius:14px;padding:15px;margin:14px 0}
+button{width:100%;padding:13px;border:0;border-radius:9px;background:#ff7138;color:#1b120e;font-weight:bold;margin:6px 0}
 button:disabled{opacity:.5}
-video{width:100%;max-height:55vh;background:#000;border-radius:10px;object-fit:contain}
-.muted{color:#9aa6bd;font-size:13px}
-#out{font-size:24px;font-weight:700;word-break:break-word}
-#state{color:#ffb58f}
+.camera-box{position:relative;width:100%;background:#000;border-radius:10px;overflow:hidden}
+video{width:100%;display:block}
+.guide{position:absolute;left:15%;top:30%;width:70%;height:40%;border:2px solid #ff7138;background:#ff7138;color:#fff;font-size:11px;text-align:center;pointer-events:none}
+#result{font-size:32px;font-weight:bold;color:#ff9b6b}
+#state,.muted{color:#aab5ca;font-size:13px}
+.stat{display:inline-block;width:48%;padding:10px 0}
+.stat strong{display:block;font-size:23px;color:#ff9b6b}
+li{padding:5px;border-bottom:1px solid #29344c}
 </style>
 </head>
 <body>
 <main>
 <h1>CRASH <span>ANALYZER</span></h1>
-<p class="muted">Lecture optique de l’écran du premier téléphone</p>
+<p class="muted">Lecture ciblée et analyse des résultats visibles.</p>
+
 <section class="card">
-<h2>1. Placer les téléphones</h2>
-<p>Ouvre le jeu sur le premier téléphone. Sur celui-ci, autorise la caméra et vise l’écran du premier téléphone. Garde l’image nette et sans reflet.</p>
+<h2>1. Caméra</h2>
+<p class="muted">Cadre la zone du multiplicateur dans le rectangle orange.</p>
+<div class="camera-box">
 <video id="video" autoplay playsinline muted></video>
+<div class="guide">ZONE À LIRE</div>
+</div>
 <button id="camera">ACTIVER LA CAMÉRA</button>
-<button id="scan" disabled>LIRE L'ÉCRAN</button>
+<button id="scan" disabled>LIRE LE MULTIPLICATEUR</button>
 <p id="state">Caméra non activée.</p>
 </section>
+
 <section class="card">
-<h2>2. Texte reconnu</h2>
-<div id="out">—</div>
-<p class="muted">La reconnaissance peut se tromper. Elle lit l’écran, pas les résultats futurs.</p>
+<h2>2. Résultat détecté</h2>
+<div id="result">—</div>
+<button id="save" disabled>ENREGISTRER CE RÉSULTAT</button>
+<p class="muted">Vérifie le multiplicateur avant de l'enregistrer.</p>
 </section>
+
+<section class="card">
+<h2>3. Statistiques</h2>
+<div class="stat">Manches enregistrées<strong id="count">0</strong></div>
+<div class="stat">Moyenne<strong id="average">—</strong></div>
+<div class="stat">Maximum<strong id="maximum">—</strong></div>
+<div class="stat">Résultats à 2x ou plus<strong id="high">0</strong></div>
+</section>
+
+<section class="card">
+<h2>4. Historique</h2>
+<ul id="history"><li>Aucun résultat enregistré.</li></ul>
+<button id="clear">EFFACER L'HISTORIQUE</button>
+</section>
+
+<p class="muted">Les statistiques décrivent uniquement les résultats enregistrés. Elles ne permettent pas de connaître le prochain résultat d'un jeu aléatoire.</p>
+</main>
+
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 const video=document.getElementById('video');
 const camera=document.getElementById('camera');
 const scan=document.getElementById('scan');
+const save=document.getElementById('save');
 const state=document.getElementById('state');
-const out=document.getElementById('out');
-let stream=null,worker=null,busy=false;
+const result=document.getElementById('result');
+
+let stream=null;
+let worker=null;
+let detected=null;
+let history=JSON.parse(localStorage.getItem('crashHistory')||'[]');
+
+function render(){
+document.getElementById('count').textContent=history.length;
+document.getElementById('average').textContent=history.length
+?(history.reduce((a,b)=>a+b,0)/history.length).toFixed(2)+'x':'—';
+document.getElementById('maximum').textContent=history.length
+?Math.max(...history).toFixed(2)+'x':'—';
+document.getElementById('high').textContent=history.filter(x=>x>=2).length;
+
+document.getElementById('history').innerHTML=history.length
+?history.slice().reverse().map((x,i)=>
+'<li>Manche '+(history.length-i)+' : <strong>'+x.toFixed(2)+'x</strong></li>'
+).join('')
+:'<li>Aucun résultat enregistré.</li>';
+}
 
 camera.onclick=async()=>{
 try{
 stream=await navigator.mediaDevices.getUserMedia({
 audio:false,
-video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}
+video:{facingMode:{ideal:'environment'}}
 });
 video.srcObject=stream;
 await video.play();
 scan.disabled=false;
-state.textContent='Caméra active. Cadre l’écran du premier téléphone.';
 camera.textContent='CAMÉRA ACTIVE';
+state.textContent='Cadre le multiplicateur dans le rectangle orange.';
 }catch(e){
-state.textContent='Impossible d’ouvrir la caméra : '+e.message;
+state.textContent='Erreur caméra : '+e.message;
 }
 };
 
 scan.onclick=async()=>{
-if(busy||!video.videoWidth)return;
-busy=true;
 scan.disabled=true;
-state.textContent='Lecture en cours…';
+save.disabled=true;
+detected=null;
+state.textContent='Lecture en cours...';
+
 try{
 const c=document.createElement('canvas');
-c.width=video.videoWidth;
-c.height=video.videoHeight;
-c.getContext('2d').drawImage(video,0,0);
-if(!worker)worker=await Tesseract.createWorker('eng');
+const w=video.videoWidth;
+const h=video.videoHeight;
+
+c.width=w*.70;
+c.height=h*.40;
+
+c.getContext('2d').drawImage(
+video,w*.15,h*.30,w*.70,h*.40,
+0,0,c.width,c.height
+);
+
+if(!worker){
+worker=await Tesseract.createWorker('eng');
+await worker.setParameters({
+tessedit_char_whitelist:'0123456789.xX,'
+});
+}
+
 const r=await worker.recognize(c);
-const text=r.data.text.trim();
-out.textContent=text||'Aucun texte reconnu. Rapproche et stabilise les téléphones.';
-state.textContent='Lecture terminée. Appuie de nouveau pour relire.';
+const matches=r.data.text.match(/(\d{1,5}(?:[.,]\d{1,2})?)\s*[xX]/g);
+
+if(matches&&matches.length){
+const value=matches[matches.length-1].match(/[\d.,]+/)[0].replace(',','.');
+detected=parseFloat(value);
+
+if(Number.isFinite(detected)){
+result.textContent=detected.toFixed(2)+'x';
+save.disabled=false;
+state.textContent='Résultat détecté. Vérifie-le avant de l’enregistrer.';
+}else{
+state.textContent='Résultat illisible. Recommence.';
+}
+}else{
+result.textContent='—';
+state.textContent='Aucun multiplicateur détecté. Ajuste le cadrage.';
+}
 }catch(e){
 state.textContent='Erreur de lecture : '+e.message;
 }finally{
-busy=false;
 scan.disabled=false;
 }
 };
 
-window.addEventListener('beforeunload',()=>{
-if(stream)stream.getTracks().forEach(t=>t.stop());
-if(worker)worker.terminate();
-});
+save.onclick=()=>{
+if(detected===null)return;
+history.push(detected);
+localStorage.setItem('crashHistory',JSON.stringify(history));
+render();
+save.disabled=true;
+state.textContent='Résultat enregistré.';
+};
+
+document.getElementById('clear').onclick=()=>{
+if(confirm('Effacer tout l’historique ?')){
+history=[];
+localStorage.removeItem('crashHistory');
+render();
+}
+};
+
+render();
 </script>
-</main>
 </body>
 </html>
