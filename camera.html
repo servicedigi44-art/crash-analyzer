@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="fr">
 <head>
@@ -6,15 +7,14 @@
 <title>CRASH ANALYZER</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:16px;background:#0b1020;color:#fff;font:15px system-ui}
+body{margin:0;padding:16px;background:#0b1020;color:white;font:15px system-ui}
 main{max-width:720px;margin:auto}
 h1 span{color:#ff7138}
 .card{background:#151d31;border:1px solid #29344c;border-radius:14px;padding:15px;margin:14px 0}
 button{width:100%;padding:13px;border:0;border-radius:9px;background:#ff7138;color:#1b120e;font-weight:bold;margin:6px 0}
 button:disabled{opacity:.5}
-.camera-box{position:relative;width:100%;background:#000;border-radius:10px;overflow:hidden}
+.camera-box{width:100%;background:#000;border-radius:10px;overflow:hidden}
 video{width:100%;display:block}
-.guide{position:absolute;left:15%;top:30%;width:70%;height:40%;border:2px solid #ff7138;background:#ff7138;color:#fff;font-size:11px;text-align:center;pointer-events:none}
 #result{font-size:32px;font-weight:bold;color:#ff9b6b}
 #state,.muted{color:#aab5ca;font-size:13px}
 .stat{display:inline-block;width:48%;padding:10px 0}
@@ -25,17 +25,15 @@ li{padding:5px;border-bottom:1px solid #29344c}
 <body>
 <main>
 <h1>CRASH <span>ANALYZER</span></h1>
-<p class="muted">Lecture ciblée et analyse des résultats visibles.</p>
+<p class="muted">Lecture automatique des multiplicateurs visibles.</p>
 
 <section class="card">
 <h2>1. Caméra</h2>
-<p class="muted">Cadre la zone du multiplicateur dans le rectangle orange.</p>
+<p class="muted">Place le multiplicateur au centre de l'image.</p>
 <div class="camera-box">
 <video id="video" autoplay playsinline muted></video>
-<div class="guide">ZONE À LIRE</div>
 </div>
 <button id="camera">ACTIVER LA CAMÉRA</button>
-<button id="scan" disabled>LIRE LE MULTIPLICATEUR</button>
 <p id="state">Caméra non activée.</p>
 </section>
 
@@ -43,7 +41,7 @@ li{padding:5px;border-bottom:1px solid #29344c}
 <h2>2. Résultat détecté</h2>
 <div id="result">—</div>
 <button id="save" disabled>ENREGISTRER CE RÉSULTAT</button>
-<p class="muted">Vérifie le multiplicateur avant de l'enregistrer.</p>
+<p class="muted">Confirme le résultat avant son ajout à l'historique.</p>
 </section>
 
 <section class="card">
@@ -60,14 +58,13 @@ li{padding:5px;border-bottom:1px solid #29344c}
 <button id="clear">EFFACER L'HISTORIQUE</button>
 </section>
 
-<p class="muted">Les statistiques décrivent uniquement les résultats enregistrés. Elles ne permettent pas de connaître le prochain résultat d'un jeu aléatoire.</p>
+<p class="muted">Les statistiques décrivent les résultats enregistrés. Elles ne prédisent pas les prochains tours.</p>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 const video=document.getElementById('video');
 const camera=document.getElementById('camera');
-const scan=document.getElementById('scan');
 const save=document.getElementById('save');
 const state=document.getElementById('state');
 const result=document.getElementById('result');
@@ -75,6 +72,7 @@ const result=document.getElementById('result');
 let stream=null;
 let worker=null;
 let detected=null;
+let reading=false;
 let history=JSON.parse(localStorage.getItem('crashHistory')||'[]');
 
 function render(){
@@ -84,12 +82,67 @@ document.getElementById('average').textContent=history.length
 document.getElementById('maximum').textContent=history.length
 ?Math.max(...history).toFixed(2)+'x':'—';
 document.getElementById('high').textContent=history.filter(x=>x>=2).length;
-
 document.getElementById('history').innerHTML=history.length
 ?history.slice().reverse().map((x,i)=>
-'<li>Manche '+(history.length-i)+' : <strong>'+x.toFixed(2)+'x</strong></li>'
+'<li>Résultat '+(history.length-i)+' : <strong>'+x.toFixed(2)+'x</strong></li>'
 ).join('')
 :'<li>Aucun résultat enregistré.</li>';
+}
+
+async function startAutoRead(){
+if(reading)return;
+reading=true;
+try{
+worker=await Tesseract.createWorker('eng');
+await worker.setParameters({
+tessedit_char_whitelist:'0123456789.xX,'
+});
+
+const canvas=document.createElement('canvas');
+const ctx=canvas.getContext('2d');
+
+while(stream && stream.active){
+if(video.readyState>=2 && video.videoWidth){
+const w=video.videoWidth;
+const h=video.videoHeight;
+
+canvas.width=Math.round(w*.70);
+canvas.height=Math.round(h*.40);
+
+ctx.drawImage(video,w*.15,h*.30,w*.70,h*.40,
+0,0,canvas.width,canvas.height);
+
+try{
+const ocr=await worker.recognize(canvas);
+const matches=ocr.data.text.match(
+/(\d{1,5}(?:[.,]\d{1,2})?)\s*[xX]/g
+);
+
+if(matches&&matches.length){
+const raw=matches[matches.length-1]
+.match(/[\d.,]+/)[0].replace(',','.');
+const value=parseFloat(raw);
+
+if(Number.isFinite(value)){
+detected=value;
+result.textContent=value.toFixed(2)+'x';
+save.disabled=false;
+state.textContent='Multiplicateur détecté automatiquement.';
+}
+}else{
+state.textContent='Recherche du multiplicateur...';
+}
+}catch(e){
+state.textContent='Lecture en cours...';
+}
+}
+await new Promise(resolve=>setTimeout(resolve,1000));
+}
+}catch(e){
+state.textContent='Erreur de lecture : '+e.message;
+}finally{
+reading=false;
+}
 }
 
 camera.onclick=async()=>{
@@ -100,62 +153,12 @@ video:{facingMode:{ideal:'environment'}}
 });
 video.srcObject=stream;
 await video.play();
-scan.disabled=false;
 camera.textContent='CAMÉRA ACTIVE';
-state.textContent='Cadre le multiplicateur dans le rectangle orange.';
+camera.disabled=true;
+state.textContent='Initialisation de la lecture automatique...';
+startAutoRead();
 }catch(e){
 state.textContent='Erreur caméra : '+e.message;
-}
-};
-
-scan.onclick=async()=>{
-scan.disabled=true;
-save.disabled=true;
-detected=null;
-state.textContent='Lecture en cours...';
-
-try{
-const c=document.createElement('canvas');
-const w=video.videoWidth;
-const h=video.videoHeight;
-
-c.width=w*.70;
-c.height=h*.40;
-
-c.getContext('2d').drawImage(
-video,w*.15,h*.30,w*.70,h*.40,
-0,0,c.width,c.height
-);
-
-if(!worker){
-worker=await Tesseract.createWorker('eng');
-await worker.setParameters({
-tessedit_char_whitelist:'0123456789.xX,'
-});
-}
-
-const r=await worker.recognize(c);
-const matches=r.data.text.match(/(\d{1,5}(?:[.,]\d{1,2})?)\s*[xX]/g);
-
-if(matches&&matches.length){
-const value=matches[matches.length-1].match(/[\d.,]+/)[0].replace(',','.');
-detected=parseFloat(value);
-
-if(Number.isFinite(detected)){
-result.textContent=detected.toFixed(2)+'x';
-save.disabled=false;
-state.textContent='Résultat détecté. Vérifie-le avant de l’enregistrer.';
-}else{
-state.textContent='Résultat illisible. Recommence.';
-}
-}else{
-result.textContent='—';
-state.textContent='Aucun multiplicateur détecté. Ajuste le cadrage.';
-}
-}catch(e){
-state.textContent='Erreur de lecture : '+e.message;
-}finally{
-scan.disabled=false;
 }
 };
 
