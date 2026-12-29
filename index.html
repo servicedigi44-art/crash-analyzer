@@ -216,21 +216,43 @@ function render(){
       </div>`).join("")
     :"Aucun résultat enregistré.";
 
-  const recent=values.slice(0,20);
+    const recent=values.slice(0,20);
+  const previous=values.slice(20,40);
+  const estimate=document.getElementById("estimate");
+
   if(recent.length<10){
-    document.getElementById("estimate").textContent=
-      "Il faut au moins 10 résultats pour afficher une tendance descriptive.";
+    estimate.textContent="Il faut au moins 10 résultats pour afficher une tendance descriptive.";
   }else{
-    const avg=recent.reduce((a,b)=>a+b,0)/recent.length;
-    const low=recent.filter(v=>v<2).length;
-    const trend=low/recent.length;
-    let message=trend>=0.6?"Beaucoup de petits multiplicateurs dans cet échantillon."
-      :trend<=0.3?"Moins de petits multiplicateurs dans cet échantillon."
-      :"Échantillon relativement mélangé.";
-    document.getElementById("estimate").innerHTML=
-      `<strong>Moyenne des ${recent.length} derniers résultats : ${avg.toFixed(2)}x</strong><br>${message}<br><span class="small">Observation descriptive uniquement, pas une prédiction fiable.</span>`;
+    const avgRecent=recent.reduce((a,b)=>a+b,0)/recent.length;
+    const under2=recent.filter(v=>v<2).length;
+    const over2=recent.length-under2;
+    const over5=recent.filter(v=>v>=5).length;
+
+    let comparison="Pas encore assez de données pour comparer deux séries de 10 tours.";
+
+    if(previous.length>=10){
+      const avgPrevious=previous.slice(0,10).reduce((a,b)=>a+b,0)/10;
+      const difference=avgRecent-avgPrevious;
+
+      comparison=difference>0.05
+        ? "La moyenne des 10 derniers est supérieure à celle des 10 précédents."
+        : difference< -0.05
+          ? "La moyenne des 10 derniers est inférieure à celle des 10 précédents."
+          : "Les moyennes des deux séries de 10 sont proches.";
+
+      comparison += ` Moyenne précédente : ${avgPrevious.toFixed(2)}x.`;
+    }
+
+    estimate.innerHTML=
+      `<strong>Les ${recent.length} derniers résultats</strong>
+      <div class="result"><span>Moyenne</span><span class="mult">${avgRecent.toFixed(2)}x</span></div>
+      <div class="result"><span>En dessous de 2x</span><span>${under2}/${recent.length} (${(under2/recent.length*100).toFixed(0)}%)</span></div>
+      <div class="result"><span>À partir de 2x</span><span>${over2}/${recent.length} (${(over2/recent.length*100).toFixed(0)}%)</span></div>
+      <div class="result"><span>À partir de 5x</span><span>${over5}/${recent.length} (${(over5/recent.length*100).toFixed(0)}%)</span></div>
+      <p>${comparison}</p>
+      <span class="small">Comparaison descriptive uniquement. Cela ne prédit pas le prochain tour.</span>`;
   }
-}
+  
 
 function escapeHTML(value){
   return String(value).replace(/[&<>"']/g,c=>({
