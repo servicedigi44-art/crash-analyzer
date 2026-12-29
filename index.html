@@ -48,7 +48,7 @@ button{border:0;border-radius:9px;padding:13px;font-weight:bold;cursor:pointer}
 
   <div class="card">
 <h3>Importer plusieurs résultats</h3>
-<p class="small">Colle les multiplicateurs séparés par des espaces, virgules ou retours à la ligne.</p>
+<p class="small">Colle les multiplicateurs séparés par des espaces, points-virgules ou retours à la ligne. Les décimales peuvent utiliser un point ou une virgule.</p> 
 <textarea id="bulkValues" rows="6" placeholder="1.25&#10;2.40&#10;1.08&#10;5.60" style="width:100%;padding:12px;border-radius:9px;background:#080f1e;color:white;border:1px solid #34445f;font-size:17px;"></textarea>
 <button class="add" id="bulkBtn" onclick="importResults()">IMPORTER LES RÉSULTATS</button>
 <div id="bulkStatus" class="small"></div>
@@ -155,13 +155,17 @@ async function addResult(){
   const button=document.getElementById("bulkBtn");
   const status=document.getElementById("bulkStatus");
 
-  const values=area.value
-    .trim()
-    .split(/[\s,;]+/)
-    .map(x=>Number(x.replace(",", ".")))
-    .filter(x=>Number.isFinite(x)&&x>=1);
+  const raw=area.value.trim();
 
-  if(!values.length){
+  const entries=raw
+    .split(/[\s;]+/)
+    .filter(Boolean);
+
+  const values=entries.map(x=>Number(x.replace(",", ".")));
+  const valid=values.filter(x=>Number.isFinite(x)&&x>=1);
+  const invalid=entries.length-valid.length;
+
+  if(!valid.length){
     alert("Aucun multiplicateur valide.");
     return;
   }
@@ -169,7 +173,7 @@ async function addResult(){
   button.disabled=true;
   button.textContent="IMPORTATION...";
 
-  const rows=values.map(value=>({
+  const rows=valid.map(value=>({
     multiplier:value,
     client_id:crypto.randomUUID()
   }));
@@ -185,9 +189,9 @@ async function addResult(){
   }
 
   area.value="";
-  status.textContent=values.length+" résultats importés et partagés.";
+  status.textContent=valid.length+" résultats importés. "+invalid+" entrée(s) ignorée(s).";
   await loadResults();
-  }
+  } 
   
 function render(){
   const values=results.map(x=>Number(x.multiplier)).filter(Number.isFinite);
