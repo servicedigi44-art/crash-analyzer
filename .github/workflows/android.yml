@@ -61,6 +61,40 @@ jobs:
           print("Diagnostic ajouté.")
           PY
           
+      - name: Protect foreground service startup
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("android-app/app/src/main/java/ci/servicedigi44/crashanalyzer/ScreenCaptureService.kt")
+          s = p.read_text()
+
+          start_pos = s.index("createChannel()")
+          start = s.rfind("\n", 0, start_pos) + 1
+
+          marker = "else startForeground(44, note)"
+          end_pos = s.index(marker, start_pos) + len(marker)
+          end = s.find("\n", end_pos)
+          if end < 0:
+              end = len(s)
+
+          new = """        try {
+                    createChannel()
+                    val note = NotificationCompat.Builder(this, CHANNEL).setContentTitle("CRASH ANALYZER actif")
+                        .setContentText("Capture autorisée en cours").setSmallIcon(android.R.drawable.ic_menu_view).setOngoing(true).build()
+                    if (Build.VERSION.SDK_INT >= 29) startForeground(44, note, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+                    else startForeground(44, note)
+                } catch (e: Exception) {
+                    sendStatus("ERREUR DÉMARRAGE : ${e.javaClass.simpleName} — ${e.message}")
+                    stopSelf()
+                    return START_NOT_STICKY
+                }"""
+
+          s = s[:start] + new + s[end:]
+          p.write_text(s)
+          print("Protection du démarrage ajoutée.")
+          PY
+
       - name: Align Java and Kotlin JVM targets
         run: |
           python3 - <<'PY'
